@@ -18,12 +18,15 @@
   function fail(message) {
     app.replaceChildren();
     const section = node("section", "error-state");
-    section.append(node("span", "eyebrow", "SPONSOR KIT"), node("h1", "", "This kit link could not be opened."));
+    const heading = node("h1", "", "This kit link could not be opened.");
+    heading.tabIndex = -1;
+    section.append(node("span", "eyebrow", "SPONSOR KIT"), heading);
     section.append(node("p", "lede", message));
     const link = node("a", "button button-dark", "Make a new kit");
     link.href = "../";
     section.append(link);
     app.append(section);
+    heading.focus();
   }
 
   function parseKit() {
@@ -46,13 +49,14 @@
     if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.v !== 1 ||
         typeof payload.createdAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(payload.createdAt) ||
         !Number.isFinite(Date.parse(payload.createdAt)) ||
+        Date.parse(payload.createdAt) > Date.now() + 5 * 60 * 1000 ||
         !payload.profile || typeof payload.profile !== "object" || Array.isArray(payload.profile)) {
       throw new Error("The link has an invalid format. Ask the athlete for a new link.");
     }
     const profile = {};
     for (const [field, max] of Object.entries(LIMITS)) {
       const value = payload.profile[field] ?? "";
-      if (typeof value !== "string" || value.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) {
+      if (typeof value !== "string" || value.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(value)) {
         throw new Error("The link contains invalid profile details. Ask the athlete for a new link.");
       }
       profile[field] = value.trim();
@@ -93,7 +97,8 @@
         } catch { /* Keep unrecognized entries as text. */ }
       }
       if (url) {
-        const link = node("a", "social-link", line);
+        const link = node("a", "social-link", new URL(url).hostname + " ↗");
+        link.title = "Open " + url;
         link.href = url;
         link.target = "_blank";
         link.rel = "noopener noreferrer nofollow";
@@ -117,7 +122,8 @@
     const edition = node("div", "edition");
     edition.append(node("span", "edition-label", "PROFILE SHARED"), node("time", "", new Date(createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })));
     hero.append(intro, edition);
-    app.append(hero);
+    const banner = node("p", "verification-banner", "SELF-REPORTED PROFILE · Claims and audience figures have not been independently verified.");
+    app.append(banner, hero);
 
     const info = node("section", "info-band");
     const details = node("dl", "details");
@@ -148,6 +154,7 @@
     side.append(card);
     const social = socialSection(profile.social);
     if (social) side.append(social);
+    if (!main.childElementCount) grid.classList.add("content-grid-empty");
     grid.append(main, side);
     app.append(grid);
 
@@ -164,6 +171,10 @@
     document.title = profile.name + " · Sponsor kit · Local Lineup";
   }
 
-  try { render(parseKit()); }
-  catch (error) { fail(error instanceof Error ? error.message : "Ask the athlete for a new link."); }
+  function openKit() {
+    try { render(parseKit()); }
+    catch (error) { fail(error instanceof Error ? error.message : "Ask the athlete for a new link."); }
+  }
+  window.addEventListener("hashchange", openKit);
+  openKit();
 })();
